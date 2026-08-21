@@ -2,6 +2,7 @@
 
 # 移行に使った元データ(投入ずみ。718KB あるので上げません)
 migration.json
+job-start.json
 
 # 作業用のメモ・資料
 ClaudeCode用_実装指示書.md
