@@ -1,0 +1,19 @@
+# 公開しないもの
+
+# 移行に使った元データ(投入ずみ。718KB あるので上げません)
+migration.json
+
+# 作業用のメモ・資料
+ClaudeCode用_実装指示書.md
+よつば週間予定.dc.html
+
+# common.js に同じ内容が入っているので不要
+firebase-config.txt
+
+# 手元の開発用(簡易サーバーなど)
+.claude/
+
+# OSが勝手に作るもの
+Thumbs.db
+desktop.ini
+.DS_Store
