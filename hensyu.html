@@ -809,6 +809,14 @@ input{font-family:inherit}
   .weeknav .lbl b{display:inline;font-size:14px}
   .weeknav .lbl span{margin-left:6px}
 
+  /* ---- 配信の文面 ----
+     横向きだと1行が長くなりすぎて、LINEでの見え方と離れてしまうため、
+     幅を抑えて中央に置きます。コピーする中身は変わりません        */
+  .linebox{max-width:620px;margin:2px auto 0;padding:14px;font-size:15px;line-height:1.8}
+  .copywrap{max-width:620px;margin:0 auto;padding:10px 12px 8px}
+  .copyfall{max-width:620px;margin:0 auto 12px}
+  .copyfall textarea{min-height:120px}
+
   /* ---- メンバー一覧は、横に広いので2列に ---- */
   .wlist{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:10px 12px}
 }
