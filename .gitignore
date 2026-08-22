@@ -3,6 +3,10 @@
 # 移行に使った元データ(投入ずみ。718KB あるので上げません)
 migration.json
 job-start.json
+migration2.json
+
+# 投入前に取ったDBの控え(予定の中身そのものなので、公開リポジトリには上げません)
+backup/
 
 # 作業用のメモ・資料
 ClaudeCode用_実装指示書.md
