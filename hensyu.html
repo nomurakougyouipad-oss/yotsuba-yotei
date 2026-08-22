@@ -433,10 +433,6 @@ input{font-family:inherit}
   background:#fff;font-size:16px;font-weight:700;
 }
 .chip.on{background:var(--midori);color:#fff;border-color:var(--midori)}
-/* ✓ の場所は、選んでいない人のぶんも空けておきます。
-   こうすると選んだ瞬間にチップの幅が変わらず、名簿の折り返しがずれません */
-.chip .tick{margin-left:4px;font-size:.8em;visibility:hidden}
-.chip.on .tick{visibility:visible}
 .chip.coop{color:var(--kyoryoku)}
 .chip.on.coop{color:#fff}
 /* 配置ずみ・休みは「名前だけ + 色」で見分けます(行き先は出しません) */
@@ -2181,25 +2177,26 @@ input{font-family:inherit}
     var st = chipState(name);
     var coop = YY.isCoop(name) ? ' coop' : '';
     if (unknown) coop += ' unknown';
-    // ✓ は常に置いて、選んでいないときは見えなくします(幅を変えないため)
-    var tick = '<span class="tick">✓</span>';
+    /* 名簿のチップには ✓ を付けません。選んでいることは緑と、
+       上の「選んでいる人」の欄で分かります。
+       こうすると選んでも幅が変わらないので、名簿の折り返しがずれません */
     if (st === 'on') {
       var mk = sh.members[name].mark || '';
       b.className = 'chip on' + coop;
-      b.innerHTML = (mk ? '<span class="sc">' + esc(mk) + '</span>' : '') + esc(name) + tick;
+      b.innerHTML = (mk ? '<span class="sc">' + esc(mk) + '</span>' : '') + esc(name);
       b.title = '';
     } else if (st === 'rest') {
       b.className = 'chip rest';
-      b.innerHTML = esc(name) + tick;
+      b.innerHTML = esc(name);
       b.title = name + ' … この日は休み';
     } else if (st.indexOf('to:') === 0) {
       // チップは名前だけ。行き先は色(灰の破線)とツールチップで分かります
       b.className = 'chip placed';
-      b.innerHTML = esc(name) + tick;
+      b.innerHTML = esc(name);
       b.title = name + ' … この日は「' + YY.jobLabel(st.slice(3)).name + '」';
     } else {
       b.className = 'chip' + coop;
-      b.innerHTML = esc(name) + tick;
+      b.innerHTML = esc(name);
       b.title = '';
     }
   }
