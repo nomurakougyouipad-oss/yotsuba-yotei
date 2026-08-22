@@ -4,6 +4,7 @@
 migration.json
 job-start.json
 migration2.json
+migration3.json
 
 # 投入前に取ったDBの控え(予定の中身そのものなので、公開リポジトリには上げません)
 backup/
