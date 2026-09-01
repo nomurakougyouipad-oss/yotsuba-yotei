@@ -385,6 +385,27 @@ input{font-family:inherit}
   border-top:0;border-right:0;
 }
 .grid .cell.today{background:#fdfcf8}
+/* 予定日の印。メンバーが入っても色は残します */
+.grid .cell.planned{background:#fff6e0}
+.grid .cell.planned.today{background:#fff2d4}
+.grid .cell.planned.empty{color:#c9a227}
+.grid .cell.planned::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:#e8b400;
+}
+.grid .cell{position:relative}
+
+/* 工事の吹き出しの中の、予定日えらび */
+.jobpop .days2{display:flex;gap:4px;flex-wrap:wrap}
+.jobpop .days2 button{
+  flex:1;min-width:38px;min-height:46px;border-radius:8px;
+  border:1px solid var(--keisen);background:#fff;color:var(--usu2);
+  font-size:12px;font-weight:700;line-height:1.3;padding:2px 0;
+}
+.jobpop .days2 button.on{background:#e8b400;border-color:#e8b400;color:#3a2c00;font-weight:900}
+.jobpop .days2 button b{display:block;font-size:13px}
+.jobpop .days2 button.sat{color:var(--kyoryoku)}
+.jobpop .days2 button.sun{color:var(--aka)}
+.jobpop .days2 button.on.sat,.jobpop .days2 button.on.sun{color:#3a2c00}
 .grid .cell .cnt{font-size:11px;color:var(--usu);font-weight:400}
 .grid .cell .more{
   font-size:12px;color:var(--midori);font-weight:700;background:var(--kyo);
@@ -565,6 +586,7 @@ input{font-family:inherit}
 }
 .copyprev:disabled{border-color:var(--keisen);background:#f4f1e9;color:#b9b3a2;cursor:default}
 .copyprev span{font-size:13px;font-weight:600;color:var(--usu2)}
+.copyprev.planoff{background:#fff6e0;border-color:#e8cf8a;color:#8a6516}
 .grp{}
 .grp.yo{background:var(--kiji);border:1px solid var(--kiwaku);border-radius:12px;padding:12px}
 /* 🏭 工場の人。名簿より上に置きます */
@@ -1796,6 +1818,40 @@ input{font-family:inherit}
       '入れておくと、その日が来た週から「使う工事だけ」でも表に出ます' +
       '</div>'));
 
+    /* 予定日の印(この週のぶん)
+       メンバーが決まる前に「何日と何日にやる」と分かるようにするための印です。
+       続けた日も、飛び飛びの日も選べます。いま出している週のぶんだけです。 */
+    var planPick = null;
+    if (!isNew) {
+      var lb2 = YY.weekLabel(S.monday);
+      var f2c = el('div', 'fld',
+        '<div class="lb">予定日<small>(' + lb2.range + ')</small></div>');
+      planPick = el('div', 'days2', '');
+      var chosen = {};
+      YY.planDays(S.week, jobId).forEach(function (d) { chosen[d] = true; });
+      YY.weekDates(S.monday).forEach(function (d, i) {
+        var dt = YY.parseKey(d);
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = (i === 5 ? 'sat' : i === 6 ? 'sun' : '') + (chosen[d] ? ' on' : '');
+        b.innerHTML = '<b>' + YY.DOW[i] + '</b>' + (dt.getMonth() + 1) + '/' + dt.getDate();
+        b.addEventListener('click', function (e) {
+          e.preventDefault();
+          if (chosen[d]) delete chosen[d]; else chosen[d] = true;
+          b.classList.toggle('on', !!chosen[d]);
+        });
+        planPick.appendChild(b);
+      });
+      planPick._chosen = chosen;
+      f2c.appendChild(planPick);
+      inr.appendChild(f2c);
+      inr.appendChild(el('div', 'fld',
+        '<div class="lb"></div><div class="note">' +
+        'この工事をやる日を押しておくと、その日のマスに色が付きます。' +
+        'メンバーが入っても色は残ります' +
+        '</div>'));
+    }
+
     /* カテゴリ */
     var f3 = el('div', 'fld', '<div class="lb">カテゴリ</div>');
     var cbox = el('div', 'cats2', '');
@@ -1907,12 +1963,42 @@ input{font-family:inherit}
         if ((was.no || '') !== no) diff.push('注番 ' + (was.no || '(なし)') + ' → ' + (no || '(なし)'));
         if ((was.start || '') !== st) diff.push('開始 ' + (was.start || '(なし)') + ' → ' + (st || '(なし)'));
         if (was.category !== cat) diff.push('分類 ' + (YY.CATEGORIES.labels[was.category] || '') + ' → ' + YY.CATEGORIES.labels[cat]);
-        YY.updateJob(jobId, { name: nm, no: no, start: st, category: cat }).then(function () {
-          if (diff.length) {
-            YY.addLog(S.monday, { kind: '工事の編集', job: jobId, jn: nm, note: diff.join(' / ') });
+        /* 工事の中身と、予定日の印。どちらも終わってから1回だけお知らせします。
+           別々にお知らせすると、あとのお知らせが前のを消してしまい、
+           予定日が保存できていないことに気づけません */
+        var pd = planPick ? planPick._chosen : null;
+        var wasDays = YY.planDays(S.week, jobId);
+        var nowDays = pd ? Object.keys(pd).sort() : wasDays;
+        var planChanged = pd && (nowDays.join(',') !== wasDays.join(','));
+
+        var jobDone = YY.updateJob(jobId, { name: nm, no: no, start: st, category: cat })
+          .then(function () {
+            if (diff.length) {
+              YY.addLog(S.monday, { kind: '工事の編集', job: jobId, jn: nm, note: diff.join(' / ') });
+            }
+            return null;
+          })
+          .catch(function (e) { return '工事:' + (e && e.message ? e.message : e); });
+
+        var planDone = !planChanged ? Promise.resolve(null)
+          : YY.setPlanDays(S.monday, jobId, pd)
+            .then(function () {
+              YY.addLog(S.monday, {
+                kind: '予定日の印', job: jobId, jn: nm,
+                note: (nowDays.length ? nowDays.map(mdLabel).join('・') : '(なし)') + ' にしました'
+              });
+              return null;
+            })
+            .catch(function (e) { return '予定日:' + (e && e.message ? e.message : e); });
+
+        Promise.all([jobDone, planDone]).then(function (errs) {
+          var bad = errs.filter(Boolean);
+          if (!bad.length) {
+            toast(planChanged ? '工事と予定日を直しました' : '工事を直しました');
+            return;
           }
-          toast('工事を直しました');
-        }).catch(function (e) { toast('直せませんでした:' + e.message); });
+          toast('保存できませんでした … ' + bad.join(' / '));
+        });
       }
     }
 
@@ -2218,7 +2304,9 @@ input{font-family:inherit}
 
   function planCell(jobKey, dateKey, day) {
     var b = document.createElement('button');
-    b.className = 'cell' + (YY.isToday(dateKey) ? ' today' : '');
+    // 予定日の印が付いていれば、人がいてもいなくても色を残します
+    b.className = 'cell' + (YY.isToday(dateKey) ? ' today' : '') +
+      (YY.hasPlan(S.week, jobKey, dateKey) ? ' planned' : '');
     var d = YY.displayCell(S.week, jobKey, dateKey);
 
     if (d.count === 0) {
@@ -2526,6 +2614,24 @@ input{font-family:inherit}
       }
     });
     body.appendChild(lw);
+
+    /* 予定日の印が付いているマスなら、ここから消せるようにします */
+    if (YY.hasPlan(S.week, sh.jobKey, sh.dateKey)) {
+      var pc2 = document.createElement('button');
+      pc2.className = 'copyprev planoff';
+      pc2.innerHTML = '🟡 予定日の印を消す <span>このマスの色を消します</span>';
+      pc2.addEventListener('click', function () {
+        YY.clearPlanDay(S.monday, sh.jobKey, sh.dateKey).then(function () {
+          YY.addLog(S.monday, {
+            kind: '予定日の印', job: sh.jobKey, jn: YY.jobLabel(sh.jobKey).name,
+            date: sh.dateKey, note: 'この日の印を消しました'
+          });
+          toast('予定日の印を消しました');
+          refreshSheet();
+        }).catch(function (e) { toast('消せませんでした:' + (e && e.message ? e.message : '')); });
+      });
+      body.appendChild(pc2);
+    }
 
     /* 選んでいる人。中身は updateChosen() が組み直します。
        下の名簿には触らないので、選び直しても一覧の位置は動きません */
