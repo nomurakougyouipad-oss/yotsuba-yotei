@@ -380,6 +380,10 @@ input{font-family:inherit}
   border-top:0;border-right:0;
 }
 .grid .cell.today{background:#fdfcf8}
+/* 確認用アプリ:隠れている人がいるマスは、押すと全員出ます */
+.grid .cell.canopen{cursor:pointer}
+.grid .cell.canopen:hover{background:#fbf9f2}
+.grid .cell.planned.canopen:hover{background:#fff2d4}
 /* 予定日の印。メンバーが入っても色は残します */
 .grid .cell.planned{background:#fff6e0}
 .grid .cell.planned.today{background:#fff2d4}
@@ -474,6 +478,9 @@ input{font-family:inherit}
 }
 .grid .job .kept .badge{font-size:11px;font-weight:700;color:var(--usu2);line-height:1.3}
 /* 開始日が来ているのに、まだ人が入っていない工事 */
+/* 出す工事が1件も無いときのお知らせ */
+.nodata{padding:40px 16px;text-align:center;color:var(--usu);font-size:15px;line-height:1.9}
+
 .grid .job .waiting{
   /* 札と同じく、日本語を途中で折れるようにします */
   word-break:break-all;overflow-wrap:anywhere;
