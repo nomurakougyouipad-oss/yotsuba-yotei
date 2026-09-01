@@ -1501,7 +1501,8 @@ input{font-family:inherit}
 
     // 工事の行
     var used = usedJobIds();
-    var cats = (S.cat === 'all') ? YY.CATEGORIES.order : [S.cat];
+    // 「週のすべて」は ②常駐・工場 → ①東レ工事 → ③外・出張ほか の順に出します
+    var cats = (S.cat === 'all') ? YY.ALL_TAB_ORDER : [S.cat];
     var any = false;
     cats.forEach(function (cat) {
       var jobs = YY.jobsByCat(cat, used);
@@ -1570,10 +1571,13 @@ input{font-family:inherit}
   function catTabs() {
     var c = el('div', 'cats', '');
     var list = [];
-    if (isPC()) list.push({ k: 'all', l: 'すべて' });
     YY.CATEGORIES.order.forEach(function (n) {
       list.push({ k: n, l: YY.CATEGORIES.labels[n] });
     });
+    /* 4つ目「週のすべて」= ①②③をまとめて1週間ぶん。PC・スマホ両方に出します。
+       もとはPCだけの「すべて」でしたが、中身が同じで紛らわしいので
+       こちらに置き換えました(並び順は ②→①→③ になります) */
+    list.push({ k: 'all', l: '週のすべて' });
     list.forEach(function (it) {
       var b = document.createElement('button');
       b.textContent = it.l;
@@ -1616,7 +1620,7 @@ input{font-family:inherit}
    */
   function filterBar() {
     var used = usedJobIds();
-    var cats = (S.cat === 'all') ? YY.CATEGORIES.order : [S.cat];
+    var cats = (S.cat === 'all') ? YY.ALL_TAB_ORDER : [S.cat];
     var shown = 0, hidden = 0;
     cats.forEach(function (cat) {
       YY.jobsByCat(cat, used).forEach(function (j) {
@@ -1626,7 +1630,7 @@ input{font-family:inherit}
 
     var bar = el('div', 'filterbar', '');
     var seg = el('div', 'seg', '');
-    [{ k: true, l: '使う工事だけ' }, { k: false, l: 'すべて' }].forEach(function (it) {
+    [{ k: true, l: '使う工事だけ' }, { k: false, l: 'すべての工事' }].forEach(function (it) {
       var b2 = document.createElement('button');
       b2.textContent = it.l;
       if (S.onlyUsed === it.k) b2.className = 'on';
@@ -1969,6 +1973,39 @@ input{font-family:inherit}
    * 先週のセルを、この週へ持ってこられる形に整えます。
    * 戻り値 { members, extras, count, dropped:[外した名前] }
    */
+  /**
+   * コピー元の名前のうち、その日すでに別の行(工事・休み)に入っている人を調べます。
+   *   { name: 名前, from: 元の工事キー } の配列を返します。
+   */
+  function clashes(names, jobId, dateKey) {
+    var day = YY.computeDay(S.week, dateKey);
+    var out = [];
+    names.forEach(function (n) {
+      var where = (day.placements[n] || []).filter(function (k) { return k !== jobId; });
+      if (where.length) out.push({ name: n, from: where[0] });
+    });
+    return out;
+  }
+
+  /**
+   * 重複する人をどうするか、まとめて1回だけ確かめます。
+   *   戻り値 true  … 移す(呼び出し側で moves に積んでください)
+   *          false … 移さない(重複した人はコピーしません)
+   * 個別に選ぶときと同じで、行き先をはっきり伝えます。
+   */
+  function askMove(list, toJobKey) {
+    if (!list.length) return false;
+    var lines = list.slice(0, 8).map(function (x) {
+      return '　・' + x.name + '(いまは「' + YY.jobLabel(x.from).name + '」)';
+    });
+    if (list.length > 8) lines.push('　・ほか' + (list.length - 8) + '名');
+    return confirm(
+      list.length + '名は、この日すでに別の工事に入っています。\n' +
+      lines.join('\n') + '\n\n' +
+      '「' + YY.jobLabel(toJobKey).name + '」に移動しますか?\n' +
+      '(いいえ を選ぶと、この人たちはコピーしません)');
+  }
+
   function fromLastWeek(jobId, dateKey) {
     var src = YY.cellOf(S.prevWeek || { assign: {} }, jobId, prevDate(dateKey));
     var day = YY.computeDay(S.week, dateKey);
@@ -2000,6 +2037,17 @@ input{font-family:inherit}
   }
 
   /** 【A】工事1行ぶん(月〜日)を先週から持ってきます */
+  /** 同じ人が何日も重なるときは、確認の文では1人として出します */
+  function dedupeNames(list) {
+    var seen = {}, out = [];
+    list.forEach(function (x) {
+      if (seen[x.name]) return;
+      seen[x.name] = true;
+      out.push(x);
+    });
+    return out;
+  }
+
   function copyRowFromLastWeek(jobId) {
     if (!S.online) { toast('電波が届いていません'); return; }
     var name = YY.jobLabel(jobId).name;
@@ -2011,16 +2059,63 @@ input{font-family:inherit}
       'この週にコピーしますか?\n\n' +
       'すでに入っているセルは、そのまま残します。')) return;
 
-    var jobs = [], copied = 0, kept = 0, dropped = {};
+    var kept = 0, moveOut = [];
+
+    /* 先に7日ぶんを組み立てて、重複する人をまとめて調べます。
+       1日ずつ聞くと最大7回も確認が出るので、まとめて1回だけ聞きます */
+    var plan = [], allClash = [], seen = {};
     YY.weekDates(S.monday).forEach(function (d) {
       if (!YY.cellCount(S.prevWeek, jobId, prevDate(d))) return;   // 先週が空の日
       if (YY.cellCount(S.week, jobId, d)) { kept++; return; }      // すでに入っている
 
       var c = fromLastWeek(jobId, d);
-      c.dropped.forEach(function (x) { dropped[x] = true; });
-      if (!c.count) return;
-      jobs.push(YY.saveCell(S.monday, jobId, d, { members: c.members, extras: c.extras }, '前週コピー'));
+      var cl = clashes(c.dropped, jobId, d);
+      cl.forEach(function (x) {
+        var k = x.name + '|' + d;
+        if (!seen[k]) { seen[k] = true; allClash.push({ name: x.name, from: x.from, date: d }); }
+      });
+      plan.push({ date: d, cell: c, clash: cl });
+    });
+
+    // 重複する人をどうするか、1回だけ確かめます
+    var move = allClash.length ? askMove(dedupeNames(allClash), jobId) : false;
+
+    var jobs = [], copied = 0, moved = 0, skipped = 0;
+    plan.forEach(function (p) {
+      var members = p.cell.members, extras = p.cell.extras;
+      if (move && p.clash.length) {
+        var src = YY.cellOf(S.prevWeek || { assign: {} }, jobId, prevDate(p.date));
+        p.clash.forEach(function (x) {
+          members[x.name] = {
+            mark: (src.members[x.name] || {}).mark || '',
+            ord: YY.nextOrd(members)
+          };
+          moveOut.push({ jobKey: x.from, dateKey: p.date, name: x.name });
+          moved++;
+        });
+      } else {
+        skipped += p.clash.length;
+      }
+      if (!Object.keys(members).length && !extras.length) return;
+      jobs.push(YY.saveCell(S.monday, jobId, p.date, { members: members, extras: extras }, '前週コピー'));
       copied++;
+    });
+
+    // 連れてきた人を、元の工事から外します
+    var byCell = {};
+    moveOut.forEach(function (mv) {
+      var k = mv.jobKey + '|' + mv.dateKey;
+      byCell[k] = byCell[k] || { jobKey: mv.jobKey, dateKey: mv.dateKey, names: [] };
+      byCell[k].names.push(mv.name);
+    });
+    Object.keys(byCell).forEach(function (k) {
+      var mv = byCell[k];
+      var from = YY.cellOf(S.week, mv.jobKey, mv.dateKey);
+      var rest = {};
+      Object.keys(from.members).forEach(function (n) {
+        if (mv.names.indexOf(n) < 0) rest[n] = from.members[n];
+      });
+      jobs.push(YY.saveCell(S.monday, mv.jobKey, mv.dateKey, { members: rest, extras: from.extras }, '前週コピー'));
     });
 
     if (!jobs.length) {
@@ -2032,8 +2127,8 @@ input{font-family:inherit}
     Promise.all(jobs).then(function () {
       var msg = copied + 'マスをコピーしました';
       if (kept) msg += '(' + kept + 'マスは既に入っていたのでそのまま)';
-      var d2 = Object.keys(dropped);
-      if (d2.length) msg += ' / ' + d2.length + '名は既に別の工事に入っていたので外しました';
+      if (moved) msg += ' / ' + moved + '名を移動しました';
+      if (skipped) msg += ' / ' + skipped + '名は既に別の工事に入っているので入れていません';
       toast(msg);
     }).catch(function (e) {
       toast('コピーできませんでした:' + (e && e.message ? e.message : ''));
@@ -2359,13 +2454,33 @@ input{font-family:inherit}
     pb.disabled = pc.count === 0;
     pb.addEventListener('click', function () {
       var src = YY.cellOf(S.week, sh.jobKey, prev);
+      var all = Object.keys(src.members);
+
+      // その日すでに別の工事に入っている人は、確かめてから移します
+      var cl = clashes(all, sh.jobKey, sh.dateKey);
+      var move = cl.length ? askMove(cl, sh.jobKey) : false;
+      var skip = {};
+      if (!move) cl.forEach(function (x) { skip[x.name] = true; });
+
       sh.members = {};
-      Object.keys(src.members).forEach(function (n) {
-        sh.members[n] = { mark: (src.members[n] || {}).mark || '', ord: (src.members[n] || {}).ord || 0 };
-      });
-      sh.extras = src.extras.slice();
       sh.moves = [];               // 入れ替わるので、連れてくる予約は取り消します
+      var n = 0;
+      all.forEach(function (nm) {
+        if (skip[nm]) return;
+        sh.members[nm] = { mark: (src.members[nm] || {}).mark || '', ord: n++ };
+      });
+      if (move) {
+        cl.forEach(function (x) {
+          sh.moves.push({ jobKey: x.from, dateKey: sh.dateKey, name: x.name });
+        });
+      }
+      sh.extras = src.extras.slice();
       refreshSheet();
+
+      if (cl.length) {
+        toast(move ? cl.length + '名を移動しました。「きめる」で確定します'
+                   : cl.length + '名は既に別の工事に入っているので入れていません');
+      }
     });
     body.appendChild(pb);
 
@@ -2381,13 +2496,31 @@ input{font-family:inherit}
         : (!S.prevWeek ? ' <span>読み込み中…</span>' : ' <span>先週は空</span>'));
     lw.disabled = !lwSrc || !lwSrc.count;
     lw.addEventListener('click', function () {
+      var src = YY.cellOf(S.prevWeek || { assign: {} }, sh.jobKey, prevDate(sh.dateKey));
       var c = fromLastWeek(sh.jobKey, sh.dateKey);
       sh.members = c.members;
       sh.extras = c.extras;
       sh.moves = [];
+
+      // 重複する人は、確かめてから連れてきます
+      var cl = clashes(c.dropped, sh.jobKey, sh.dateKey);
+      var moved = 0;
+      if (cl.length && askMove(cl, sh.jobKey)) {
+        cl.forEach(function (x) {
+          sh.members[x.name] = {
+            mark: (src.members[x.name] || {}).mark || '',
+            ord: YY.nextOrd(sh.members)
+          };
+          sh.moves.push({ jobKey: x.from, dateKey: sh.dateKey, name: x.name });
+          moved++;
+        });
+      }
       refreshSheet();
-      if (c.dropped.length) {
-        toast(c.dropped.length + '名は既に別の工事に入っていたので外しました:' + c.dropped.join('・'));
+
+      if (moved) {
+        toast('先週の' + lwDow + '曜から入れました(' + moved + '名は移動)。「きめる」で確定します');
+      } else if (c.dropped.length) {
+        toast(c.dropped.length + '名は既に別の工事に入っているので入れていません');
       } else {
         toast('先週の' + lwDow + '曜から入れました。「きめる」で確定します');
       }
