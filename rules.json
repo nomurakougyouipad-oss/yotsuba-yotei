@@ -15,6 +15,7 @@
           "name":     { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
           "kubun":    { ".validate": "newData.isString() && (newData.val() === '自社' || newData.val() === '協力')" },
           "shozoku":  { ".validate": "newData.isString() && newData.val().length <= 30" },
+          "mark":     { ".validate": "newData.isString() && newData.val().length <= 4" },
           "order":    { ".validate": "newData.isNumber()" },
           "active":   { ".validate": "newData.isBoolean()" },
 
