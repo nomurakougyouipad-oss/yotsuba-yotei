@@ -20,6 +20,10 @@ firebase-config.txt
 # 手元の開発用(簡易サーバーなど)
 .claude/
 
+# Cloud Functions の部品(npm install で入る)
+functions/node_modules/
+*.log
+
 # OSが勝手に作るもの
 Thumbs.db
 desktop.ini
