@@ -66,10 +66,22 @@ notifyWork/                 通知の作業用の控え(Functions だけが使�
 | `dismiss` | 許可の確認を閉じた | もう一度押して「許可」 |
 | `offline` / `network` / `timeout` / `sdk-load` | 電波がない・弱い | 電波のよい所でもう一度(「電波」の説明が出るのはこれだけ) |
 | `push-service` | スマホ・ブラウザの通知の仕組みが使えない | Chrome で開いてもう一度。だめなら事務所へ |
+| `version` | 同じ住所のほかのアプリと、Firebase の部品の版がぶつかっている | 事務所へ(下の「部品の版」を直す) |
 | `sw` / `token` / `save` / `error` | 通知の登録・保存の失敗、そのほか | 事務所へ(くわしい中身は detail に) |
 
 - `kind` が `press` は「通知を許可する」を押して失敗したとき、`guide` はボタンを出せない状態(LINE の中 など)で開いていたとき(同じ端末・同じ理由は1回だけ)
 - 記録は増えていくだけです。多くなったら、Firebase コンソールで `yotei/notify/fails` を丸ごと消してかまいません(予定には関係ありません)
+
+### Firebase の部品の版(通知が Android だけ失敗するとき)
+
+通知の部品は、端末の中に `firebase-messaging-database` という置き場を作ります。
+この置き場は **同じ住所(github.io)のアプリどうしで共有** です(Android の Chrome。iPhone のホーム画面アプリはアプリごとに別なので、ぶつかりません)。
+同じ住所のほかのアプリが新しい版の Firebase を使うと置き場が作り直され、古い版のこちらは
+`VersionError The requested version (1) is less than the existing version (2)` で通知を登録できなくなります(2026-10-07、福本さんの Android で起きた)。
+
+- `yotei.html` の Firebase(`<head>` の2つと `MESSAGING_SDK`)は、**同じ住所で通知を使うほかのアプリと同じか、より新しい版** にしておきます。いまは 12.19.0
+- Firebase 12.14 から置き場が「版2」になりました。12.13 までに戻すと、また同じことが起きます
+- `hensyu.html` `shukei.html` は通知の部品を使わないので 9.23.0 のままで動きます
 
 | 変えたいこと | 直す所 |
 |---|---|
