@@ -76,10 +76,12 @@ notifyWork/                 通知の作業用の控え(Functions だけが使�
 
 通知の部品は、端末の中に `firebase-messaging-database` という置き場を作ります。
 この置き場は **同じ住所(github.io)のアプリどうしで共有** です(Android の Chrome。iPhone のホーム画面アプリはアプリごとに別なので、ぶつかりません)。
-同じ住所のほかのアプリが新しい版の Firebase を使うと置き場が作り直され、古い版のこちらは
-`VersionError The requested version (1) is less than the existing version (2)` で通知を登録できなくなります(2026-10-07、福本さんの Android で起きた)。
+同じ住所の車両管理アプリ(`yotsuba-sharyo`)も通知を使っているので、どちらかだけが新しい版の Firebase を使うと置き場の版が上がり、古いままのほうが
+`VersionError The requested version (1) is less than the existing version (2)` で通知を登録できなくなります(2026-10-07、福本さんの Android で起きた。車両管理アプリが 12.19.0、こちらが 9.23.0 だった)。
 
-- `yotei.html` の Firebase(`<head>` の2つと `MESSAGING_SDK`)は、**同じ住所で通知を使うほかのアプリと同じか、より新しい版** にしておきます。いまは 12.19.0
+- 版を上げるときは、**車両管理アプリと同じ日に、同じ版** にします。片方だけ上げません。いまは両方とも 12.19.0
+  - こちら:`yotei.html` の `<head>` の Firebase 2つと `MESSAGING_SDK`(3か所とも同じ版)
+  - 車両管理アプリ:`firebase-config.js` の `FIREBASE_SDK_VERSION`(向こうの README にも同じ注意を書いてあります)
 - Firebase 12.14 から置き場が「版2」になりました。12.13 までに戻すと、また同じことが起きます
 - `hensyu.html` `shukei.html` は通知の部品を使わないので 9.23.0 のままで動きます
 
