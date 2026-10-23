@@ -1085,24 +1085,29 @@
     });
   }
 
+  /**
+   * 先週の同じ曜日のマスを、この週のマスの形にします(まだ保存しません)。
+   *   members … 連れてくる人。並びは先週と同じ(ords の番号)
+   *   dropped … その日ほかの行に入っているので、まだ入れていない人(移すかどうかは askMove で聞きます)
+   *   ords    … 先週の並びの番号 { 名前: 番号 }。移すことにした人も、この番号で元の位置に入れます
+   */
   function fromLastWeek(jobId, dateKey) {
     var src = YY.cellOf(S.prevWeek || { assign: {} }, jobId, prevDate(dateKey));
     var day = YY.computeDay(S.week, dateKey);
+    var ords = YY.copyOrds(src.members);
     var members = {}, dropped = [], n = 0;
 
-    Object.keys(src.members).forEach(function (name) {
+    YY.orderedMembers(src.members).forEach(function (x) {
+      var name = x.name;
       var where = day.placements[name] || [];
       // その日ほかの行(工事・休み)に入っている人は連れてきません
       if (where.some(function (k) { return k !== jobId; })) { dropped.push(name); return; }
-      members[name] = {
-        mark: (src.members[name] || {}).mark || '',
-        ord: (typeof (src.members[name] || {}).ord === 'number') ? src.members[name].ord : n
-      };
+      members[name] = { mark: (src.members[name] || {}).mark || '', ord: ords[name] };
       n++;
     });
 
     var extras = src.extras.slice();
-    return { members: members, extras: extras, count: n + extras.length, dropped: dropped };
+    return { members: members, extras: extras, count: n + extras.length, dropped: dropped, ords: ords };
   }
 
   /** 先週のその工事に、何マス入っているか */
@@ -1172,9 +1177,10 @@
         var pv = YY.cellOf(S.prevWeek || { assign: {} }, jobId, prevDate(p.date));
         p.clash.forEach(function (x) {
           if (!take[x.name]) { restNames[x.name] = true; return; }
+          // 移す人も、先週と同じ位置に入れます(末尾に足すと並びが変わるため)
           members[x.name] = {
             mark: (pv.members[x.name] || {}).mark || '',
-            ord: YY.nextOrd(members)
+            ord: p.cell.ords[x.name]
           };
           moveOut.push({ jobKey: x.from, dateKey: p.date, name: x.name });
           movedNames[x.name] = true;
@@ -1446,14 +1452,12 @@
 
     var c = YY.cellOf(S.week, jobKey, dateKey);
     var members = {};
-    Object.keys(c.members).forEach(function (n) {
-      members[n] = { mark: (c.members[n] || {}).mark || '', ord: (c.members[n] || {}).ord };
-    });
-    // ord が無い古いデータには、いまの並びで番号を振り直します
-    var i = 0;
-    Object.keys(members).forEach(function (n) {
-      if (typeof members[n].ord !== 'number') members[n].ord = i;
-      i++;
+    // ord はそのまま使います。ord が無い古いデータの人だけ、表と同じ位置(ord のある人のあと、
+    // 届いた順)になるよう、続きの番号を振ります(名前順の番号にはしません)
+    var next = YY.nextOrd(c.members);
+    YY.orderedMembers(c.members).forEach(function (x) {
+      var o = (c.members[x.name] || {}).ord;
+      members[x.name] = { mark: (c.members[x.name] || {}).mark || '', ord: (typeof o === 'number') ? o : next++ };
     });
 
     S.sheet = {
@@ -1548,7 +1552,9 @@
     pb.disabled = pc.count === 0;
     pb.addEventListener('click', function () {
       var src = YY.cellOf(S.week, sh.jobKey, prev);
-      var all = Object.keys(src.members);
+      // 前の日の並び(選んだ順)のまま写します。Object.keys の順だと名前順になってしまいます
+      var all = YY.orderedMembers(src.members).map(function (x) { return x.name; });
+      var ords = YY.copyOrds(src.members);
 
       // その日すでに別の工事に入っている人は、だれを移すか選んでもらいます
       var cl = clashes(all, sh.jobKey, sh.dateKey);
@@ -1562,10 +1568,10 @@
         sh.members = {};
         sh.moves = [];             // 入れ替わるので、連れてくる予約は取り消します
         sh.pending = {};           // 確かめ待ちも、いったん空にします
-        var n = 0;
         all.forEach(function (nm) {
           if (skip[nm]) return;    // はずした人は、いまの工事に残します
-          sh.members[nm] = { mark: (src.members[nm] || {}).mark || '', ord: n++ };
+          // 移す人も含めて、前の日と同じ位置に入れます
+          sh.members[nm] = { mark: (src.members[nm] || {}).mark || '', ord: ords[nm] };
         });
         cl.forEach(function (x) {
           if (take[x.name]) sh.moves.push({ jobKey: x.from, dateKey: sh.dateKey, name: x.name });
@@ -1613,9 +1619,10 @@
         picked.forEach(function (nm) { take[nm] = true; });
         cl.forEach(function (x) {
           if (!take[x.name]) return;         // はずした人は、いまの工事に残します
+          // 移す人も、先週と同じ位置に入れます(末尾に足すと並びが変わるため)
           sh.members[x.name] = {
             mark: (src.members[x.name] || {}).mark || '',
-            ord: YY.nextOrd(sh.members)
+            ord: c.ords[x.name]
           };
           sh.moves.push({ jobKey: x.from, dateKey: sh.dateKey, name: x.name });
         });

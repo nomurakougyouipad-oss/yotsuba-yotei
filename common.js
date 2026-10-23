@@ -875,24 +875,48 @@
    */
   function displayMembers(members) {
     members = members || {};
-    var names = Object.keys(members);
-    var rows = names.map(function (name, i) {
-      var m = members[name] || {};
-      var mark = effectiveMark(name, m.mark || '');
+    var rows = orderedMembers(members).map(function (x) {
+      var m = members[x.name] || {};
+      var mark = effectiveMark(x.name, m.mark || '');
       return {
-        name: name,
+        name: x.name,
         mark: mark,
         fixed: !(m.mark) && !!mark,     // 固定のしるしで出している
-        ord: (typeof m.ord === 'number') ? m.ord : (100000 + i),
+        ord: x.ord,
         foreman: isForemanMark(mark),   // ◎ は固定でも職長として先頭に出します
-        coop: isCoop(name)
+        coop: isCoop(x.name)
       };
     });
-    // ord で安定に並べたあと、職長だけを前に出します(グループ内の順はそのまま)
-    rows.sort(function (a, b) { return a.ord - b.ord; });
+    // 選んだ順に並んでいるので、職長だけを前に出します(グループ内の順はそのまま)
     var lead = rows.filter(function (r) { return r.foreman; });
     var others = rows.filter(function (r) { return !r.foreman; });
     return lead.concat(others);
+  }
+
+  /**
+   * そのマスの人を【選んだ順】(ord の小さい順)に並べます。職長を前に出す前の並びです。
+   * Firebase は名前を文字の順に並べて返すので、Object.keys の順をそのまま使うと名前順になってしまいます。
+   * ord が無い古いデータの人は、ord のある人のあとに、届いた順のまま続けます。
+   * 戻り値: [{ name, ord }](ord は並べるのに使った値)
+   */
+  function orderedMembers(members) {
+    members = members || {};
+    return Object.keys(members).map(function (name, i) {
+      var o = (members[name] || {}).ord;
+      return { name: name, ord: (typeof o === 'number') ? o : (100000 + i), i: i };
+    }).sort(function (a, b) { return (a.ord - b.ord) || (a.i - b.i); })
+      .map(function (x) { return { name: x.name, ord: x.ord }; });
+  }
+
+  /**
+   * コピー(前日と同じにする・先週からコピー)で使う、選んだ順の番号 { 名前: 0, 1, 2 … }。
+   * 表に出ている並び(orderedMembers)のまま、0 から振り直します。
+   * 移動の確認で連れてくる人にも、ここの番号を使います(末尾に足すと並びが変わるため)
+   */
+  function copyOrds(members) {
+    var out = {};
+    orderedMembers(members).forEach(function (x, i) { out[x.name] = i; });
+    return out;
   }
 
   /** そのセルの表示用の並び(名簿にない人 extras は最後にそのままの順で足します) */
@@ -2022,6 +2046,8 @@
     cellOf: cellOf,
     cellCount: cellCount,
     displayMembers: displayMembers,
+    orderedMembers: orderedMembers,
+    copyOrds: copyOrds,
     displayCell: displayCell,
     nameWithMarks: nameWithMarks,
     nextOrd: nextOrd,
