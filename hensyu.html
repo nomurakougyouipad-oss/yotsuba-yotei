@@ -127,9 +127,10 @@
     });
   };
 
-  function toast(msg) {
+  /** 下に短く知らせます。ms を渡すと、そのあいだ出しておきます(長い文のとき) */
+  function toast(msg, ms) {
     var t = $('toast'); t.textContent = msg; t.classList.add('on');
-    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('on'); }, 2200);
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('on'); }, ms || 2200);
   }
 
   /* =================================================================
@@ -1014,8 +1015,11 @@
    *   戻り値 … Promise。移動する人の名前の配列を返します(空なら誰も移しません)
    * チェックをはずした人は、いまの工事にそのまま残り、コピーもしません。
    * list が空のときは、画面を出さずに、すぐ空の配列を返します。
+   *   list の1件に where(「火「A」・木「休み」」のような文)があれば、行き先としてそれを出します
+   *   opts.multi … 何日かぶんをまとめて聞くとき(「同じメンバーをほかの日にも入れる」)。説明の文を変えます
    */
-  function askMove(list, toJobKey) {
+  function askMove(list, toJobKey, opts) {
+    opts = opts || {};
     return new Promise(function (done) {
       if (!list.length) { done([]); return; }
 
@@ -1038,9 +1042,13 @@
 
       function draw() {
         var h = ['<div class="ph"><div class="t2">🔁 だれを移動しますか</div>' +
-          '<div class="s2">' + list.length + '名は、この日すでに別の工事に入っています。<br>' +
-          'チェックを付けた人だけ「' + esc(YY.jobLabel(toJobKey).name) + '」へ移します。' +
-          'はずした人は、いまの工事にそのまま残します</div></div>'];
+          (opts.multi
+            ? '<div class="s2">' + list.length + '名は、入れる日にすでに別の工事や休みに入っています。<br>' +
+              'チェックを付けた人だけ「' + esc(YY.jobLabel(toJobKey).name) + '」へ移します。' +
+              'はずした人は、重なっている日だけ入れません</div></div>'
+            : '<div class="s2">' + list.length + '名は、この日すでに別の工事に入っています。<br>' +
+              'チェックを付けた人だけ「' + esc(YY.jobLabel(toJobKey).name) + '」へ移します。' +
+              'はずした人は、いまの工事にそのまま残します</div></div>')];
 
         h.push('<div class="pbar">' +
           '<button id="mall">全部つける</button>' +
@@ -1053,7 +1061,9 @@
           h.push('<button class="prow' + (on ? ' on' : '') + '" data-i="' + i + '">' +
             '<div class="box">' + (on ? '✓' : '') + '</div>' +
             '<div><div class="jn2">' + esc(x.name) + '</div>' +
-            '<div class="sub3">いまは「' + esc(YY.jobLabel(x.from).name) + '」に入っています</div>' +
+            '<div class="sub3">' + (x.where
+              ? 'いまは ' + esc(x.where) + ' に入っています'
+              : 'いまは「' + esc(YY.jobLabel(x.from).name) + '」に入っています') + '</div>' +
             '</div></button>');
         });
         h.push('</div>');
@@ -1479,6 +1489,7 @@
          チップを押した時点では聞かずにここへ入れておき、
          「きめる」でまとめて1回だけ確かめます */
       pending: {},
+      copyDays: {},    // 同じメンバーを入れる、ほかの日 { 日付: true }(「同じメンバーをほかの日にも入れる」)
       day: null        // その日の状態(チップの色を決めるのに使います)
     };
     refreshSheet();
@@ -1671,6 +1682,12 @@
     chosen.id = 'chosen';
     body.appendChild(chosen);
 
+    /* 同じメンバーをほかの日にも入れる。中身は drawCopyDays() が組み直します
+       (曜日を選び直しても、ここだけを描き直すので、見ている位置は動きません) */
+    var copyBox = el('div', 'grp copydays off', '');
+    copyBox.id = 'copyDays';
+    body.appendChild(copyBox);
+
     /* --- 名前は1か所だけ。状態は見た目で分けます -----------------------
        白      … 余っている(そのまま選べる)
        緑      … いま選んでいる
@@ -1857,6 +1874,92 @@
     tag.style.display = n ? '' : 'none';
   }
 
+  /* --- 「同じメンバーをほかの日にも入れる」の欄 -------------------------
+     その週の月〜日を並べ、選んだ日にも、いま選んでいる人(しるし・選んだ順・名簿にない人も)を
+     「きめる」でまとめて入れます。
+       ・いま開いている日は「この日」(灰色・選べない)
+       ・その工事にすでに人が入っている日は、小さく赤字で「人あり」(きめるときに上書きを確かめます)
+     だれも選んでいないときは出しません(空のまま、ほかの日を消してしまわないように)。
+     ------------------------------------------------------------------- */
+
+  /** その週の日ごとの状態 [{ date, dow, md, cur, has, on }] */
+  function copyDayList(sh) {
+    return YY.weekDates(S.monday).map(function (d, i) {
+      var dt = YY.parseKey(d);
+      return {
+        date: d, dow: YY.DOW[i], md: (dt.getMonth() + 1) + '/' + dt.getDate(),
+        cur: d === sh.dateKey,
+        has: YY.cellCount(S.week, sh.jobKey, d) > 0,
+        on: !!sh.copyDays[d] && d !== sh.dateKey
+      };
+    });
+  }
+
+  /** 同じメンバーを入れる、ほかの日(日付の順) */
+  function copyTargets(sh) {
+    return copyDayList(sh).filter(function (x) { return x.on; }).map(function (x) { return x.date; });
+  }
+
+  /** 日付の並び → 「火・水・木」 */
+  function dowList(dates) {
+    return dates.map(function (d) { return YY.DOW[YY.dowIndex(d)]; }).join('・');
+  }
+
+  function drawCopyDays() {
+    var sh = S.sheet; if (!sh) return;
+    var wrap = $('sheet').querySelector('#copyDays');
+    if (!wrap) return;
+    var n = Object.keys(sh.members).length + sh.extras.length;
+    if (!n) { wrap.className = 'grp copydays off'; wrap.innerHTML = ''; return; }
+
+    var list = copyDayList(sh);
+    var on = list.filter(function (x) { return x.on; }).map(function (x) { return x.date; });
+    wrap.className = 'grp copydays';
+    wrap.innerHTML = '<div class="gt">📋 同じメンバーをほかの日にも入れる</div>';
+
+    var row = el('div', 'cdrow', '');
+    var days = el('div', 'cdays', '');
+    list.forEach(function (x, i) {
+      var b = document.createElement('button');
+      b.className = 'cd' + (x.cur ? ' cur' : '') + (x.on ? ' on' : '') +
+        (i === 5 ? ' sat' : i === 6 ? ' sun' : '');
+      b.innerHTML = '<b>' + x.dow + '</b><span class="md">' + (x.cur ? 'この日' : x.md) + '</span>' +
+        (x.has && !x.cur ? '<span class="has">人あり</span>' : '');
+      if (x.cur) {
+        b.disabled = true;
+        b.title = 'いま開いている日です';
+      } else {
+        b.title = x.dow + '曜(' + x.md + ')にも入れる' + (x.has ? '(すでに人が入っています)' : '');
+        b.addEventListener('click', function () {
+          if (sh.copyDays[x.date]) delete sh.copyDays[x.date]; else sh.copyDays[x.date] = true;
+          drawCopyDays();
+        });
+      }
+      days.appendChild(b);
+    });
+    row.appendChild(days);
+
+    var btns = el('div', 'cdbtns', '');
+    var all = document.createElement('button');
+    all.textContent = '平日を全部';
+    all.addEventListener('click', function () {
+      list.forEach(function (x, i) { if (i < 5 && !x.cur) sh.copyDays[x.date] = true; });
+      drawCopyDays();
+    });
+    var none = document.createElement('button');
+    none.textContent = 'はずす';
+    none.addEventListener('click', function () { sh.copyDays = {}; drawCopyDays(); });
+    btns.appendChild(all);
+    btns.appendChild(none);
+    row.appendChild(btns);
+    wrap.appendChild(row);
+
+    // 説明は、選んでいないときも同じ高さで出しておきます(選ぶたびに下の名簿が上下しないように)
+    wrap.appendChild(el('div', 'cdnote', on.length
+      ? 'きめると、<b>' + dowList(on) + '</b>にも同じ<b>' + n + '名</b>が入ります'
+      : '曜日を選ぶと、きめるときにその日にも同じ' + n + '名が入ります'));
+  }
+
   /** 欄を作り直します。
       欄が画面の上に隠れているときは、高さが変わったぶんスクロールをずらして
       打ち消します。こうすると、下の名簿が上下に動いて見えません。 */
@@ -1874,6 +1977,7 @@
     var before = list ? list.getBoundingClientRect().top : 0;
 
     drawChosen(wrap);
+    drawCopyDays();        // 選んでいる人数が変わると、下の説明(「同じ3名が入ります」)も変わります
 
     if (hidden && list) {
       var d = list.getBoundingClientRect().top - before;
@@ -2202,6 +2306,11 @@
     if (sh.saving) return;
     sh.saving = true;
 
+    // 「同じメンバーをほかの日にも入れる」で日を選んでいるときは、そちらの流れへ
+    var n = Object.keys(sh.members).length + sh.extras.length;
+    var targets = n ? copyTargets(sh) : [];
+    if (targets.length) { commitMultiDay(sh, targets); return; }
+
     /* まだ確かめていない移動を集めます。
        ・いま選んでいる人だけ(あとで外した人は対象外)
        ・すでに sh.moves に入っている人は、コピーのときに確かめ済み
@@ -2269,6 +2378,164 @@
       toast('保存しました' + (stay ? '(' + stay + '名は、いまの工事に残しました)' : ''));
     }).catch(function (e) {
       toast('保存できませんでした:' + (e && e.message ? e.message : ''));
+    });
+  }
+
+  /**
+   * 「同じメンバーをほかの日にも入れる」で日を選んで「きめる」を押したとき。
+   *   1. 選んだ日に、その工事ですでに人が入っていれば、上書きしてよいか確かめます(やめる/上書きする)
+   *   2. 選んだ人が、いま開いている日・選んだ日に別の工事や休みに入っていれば、
+   *      「だれを移動しますか」でまとめて1回だけ確かめます(1人1行。どの日にどこへ入っているかも出します)
+   *        チェックした人 … 元の予定から外して移します
+   *        外した人       … 重なっているその日だけ入れません(ほかの日には入れます)
+   *   3. いま開いている日と選んだ日に、同じメンバー(しるし・選んだ順・名簿にない人も)をまとめて保存します
+   */
+  function commitMultiDay(sh, targets) {
+    var filled = targets.filter(function (d) { return YY.cellCount(S.week, sh.jobKey, d) > 0; });
+    askOverwrite(filled, sh.jobKey).then(function (ok) {
+      if (S.sheet !== sh) return;            // 確かめている間に閉じられたとき
+      if (!ok) { sh.saving = false; return; } // やめる → シートに戻ります(何も書きません)
+
+      // 写すもと:きめる前の、選んでいる人(重なりで外す前)
+      var base = {};
+      Object.keys(sh.members).forEach(function (nm) {
+        base[nm] = { mark: sh.members[nm].mark || '', ord: sh.members[nm].ord };
+      });
+      var baseExtras = sh.extras.slice();
+      var names = Object.keys(base).sort(function (a, b) { return (base[a].ord || 0) - (base[b].ord || 0); });
+
+      // 重なる人を、日ごとに集めます
+      var already = {};
+      sh.moves.forEach(function (mv) { already[mv.name] = true; });
+      var clash = [];                          // [{ name, from, date }]
+      names.forEach(function (nm) {            // いま開いている日(まだ確かめていない人だけ)
+        if (sh.pending[nm] && !already[nm]) clash.push({ name: nm, from: sh.pending[nm], date: sh.dateKey });
+      });
+      targets.forEach(function (d) {           // 選んだ日
+        clashes(names, sh.jobKey, d).forEach(function (x) { clash.push({ name: x.name, from: x.from, date: d }); });
+      });
+
+      // 確かめの一覧は1人1行。「いまは 火「A」・木「休み」に入っています」と、日ごとの行き先を添えます
+      var ask = [], byName = {};
+      names.forEach(function (nm) {
+        var mine = clash.filter(function (x) { return x.name === nm; });
+        if (!mine.length) return;
+        byName[nm] = mine;
+        ask.push({
+          name: nm, from: mine[0].from,
+          where: mine.map(function (x) { return YY.DOW[YY.dowIndex(x.date)] + '「' + YY.jobLabel(x.from).name + '」'; }).join('・')
+        });
+      });
+
+      askMove(ask, sh.jobKey, { multi: true }).then(function (picked) {
+        sh.saving = false;
+        if (S.sheet !== sh) return;
+        var take = {};
+        picked.forEach(function (nm) { take[nm] = true; });
+
+        var skipped = {};                      // 入れなかった人 { 名前: [日付] }
+        var moreMoves = [];                    // 選んだ日に、元の予定から外す人 [{ jobKey, dateKey, name }]
+        var cells = {};                        // 選んだ日に入れる中身 { 日付: { members, extras } }
+        targets.forEach(function (d) {
+          var mem = {};
+          names.forEach(function (nm) { mem[nm] = { mark: base[nm].mark, ord: base[nm].ord }; });
+          cells[d] = { members: mem, extras: baseExtras.slice() };
+        });
+        Object.keys(byName).forEach(function (nm) {
+          byName[nm].forEach(function (x) {
+            if (take[nm]) {
+              if (x.date === sh.dateKey) sh.moves.push({ jobKey: x.from, dateKey: x.date, name: nm });
+              else moreMoves.push({ jobKey: x.from, dateKey: x.date, name: nm });
+            } else {
+              // その日だけ入れません
+              if (x.date === sh.dateKey) delete sh.members[nm];
+              else delete cells[x.date].members[nm];
+              (skipped[nm] = skipped[nm] || []).push(x.date);
+            }
+          });
+        });
+        sh.pending = {};
+        writeMultiDay(sh, targets, cells, moreMoves, skipped, names);
+      });
+    });
+  }
+
+  /** commitMultiDay の書き込み。元の予定から外す → いま開いている日 → 選んだ日 の順にまとめて保存します */
+  function writeMultiDay(sh, targets, cells, moreMoves, skipped, names) {
+    var jobs = [];
+
+    // 元の予定から外す(いま開いている日の移動と、選んだ日の移動をまとめて、マスごとに1回)
+    var byCell = {};
+    sh.moves.concat(moreMoves).forEach(function (mv) {
+      var k = mv.jobKey + '|' + mv.dateKey;
+      byCell[k] = byCell[k] || { jobKey: mv.jobKey, dateKey: mv.dateKey, names: [] };
+      byCell[k].names.push(mv.name);
+    });
+    Object.keys(byCell).forEach(function (k) {
+      var mv = byCell[k];
+      var src = YY.cellOf(S.week, mv.jobKey, mv.dateKey);
+      var mem = {};
+      Object.keys(src.members).forEach(function (n) {
+        if (mv.names.indexOf(n) < 0) mem[n] = src.members[n];
+      });
+      jobs.push(YY.saveCell(S.monday, mv.jobKey, mv.dateKey, { members: mem, extras: src.extras }));
+    });
+
+    // いま開いている日
+    jobs.push(YY.saveCell(S.monday, sh.jobKey, sh.dateKey, { members: sh.members, extras: sh.extras }));
+    // 選んだ日(その工事のマスは、同じメンバーで上書きします)
+    targets.forEach(function (d) {
+      jobs.push(YY.saveCell(S.monday, sh.jobKey, d, cells[d], '同じメンバーを入れる'));
+    });
+
+    // お知らせ:「保存しました(月と 火・水・木・金)」+ 入れなかった人
+    var msg = '保存しました(' + dowList([sh.dateKey]) + 'と ' + dowList(targets) + ')';
+    var notIn = names.filter(function (nm) { return skipped[nm]; }).map(function (nm) {
+      return nm + 'さんは' + dowList(skipped[nm].slice().sort()) + '曜に入れませんでした';
+    });
+    if (notIn.length) msg += '。' + notIn.join('。');
+
+    closeSheet();
+    Promise.all(jobs).then(function () {
+      toast(msg, notIn.length ? 5000 : 3000);
+    }).catch(function (e) {
+      toast('保存できませんでした:' + (e && e.message ? e.message : ''));
+    });
+  }
+
+  /**
+   * 選んだ日に、その工事ですでに人が入っているとき、上書きしてよいか確かめます。
+   *   戻り値 … Promise。上書きする = true / やめる = false。days が空なら、聞かずに true
+   */
+  function askOverwrite(days, jobKey) {
+    return new Promise(function (done) {
+      if (!days.length) { done(true); return; }
+      var pop = $('movepop'), mask = $('movemask');
+      function close(ok) {
+        pop.classList.remove('on');
+        mask.classList.remove('on');
+        pop.innerHTML = '';
+        mask.onclick = null;
+        done(ok);
+      }
+      var h = ['<div class="ph"><div class="t2">⚠ 上書きしますか</div>' +
+        '<div class="s2"><b>' + esc(dowList(days)) + '</b> には、すでに人が入っています。上書きしますか?</div></div>'];
+      h.push('<div class="pb owlist">');
+      days.forEach(function (d) {
+        var c = YY.displayCell(S.week, jobKey, d);
+        var nm = c.rows.map(YY.nameWithMarks).concat(c.extras);
+        h.push('<div class="owrow"><b>' + YY.DOW[YY.dowIndex(d)] + '</b>' +
+          '<span>' + esc(nm.join('・')) + '(' + c.count + '名)</span></div>');
+      });
+      h.push('</div>');
+      h.push('<div class="pf"><button id="owcancel">やめる</button>' +
+        '<button class="ok2" id="owok">上書きする</button></div>');
+      pop.innerHTML = h.join('');
+      $('owcancel').addEventListener('click', function () { close(false); });
+      $('owok').addEventListener('click', function () { close(true); });
+      mask.onclick = function () { close(false); };   // 外を押したら、やめる
+      mask.classList.add('on');
+      pop.classList.add('on');
     });
   }
 

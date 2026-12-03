@@ -632,6 +632,42 @@ input{font-family:inherit}
 }
 /* 外す目印の ✕ は、名前から少し離して小さめに */
 .grp.chosen .chip .x{margin-left:6px;font-size:.85em;opacity:.85}
+
+/* 「同じメンバーをほかの日にも入れる」の欄(選んでいる人の下)。
+   スマホは曜日7つを横1列・その下にボタン2つ。PC と横向きは、ボタンを右に縦に並べます(下の @media) */
+.grp.copydays{background:#fff;border:1.5px solid var(--midori);border-radius:12px;padding:10px 12px}
+.grp.copydays.off{display:none}
+.grp.copydays .gt{color:var(--midori);font-size:14px;margin-bottom:8px}
+.cdrow{display:flex;flex-direction:column;gap:8px}
+.cdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cdays .cd{
+  min-height:52px;padding:3px 0;border-radius:8px;border:1px solid var(--keisen);background:#fff;
+  color:var(--moji);font-weight:700;line-height:1.2;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+.cdays .cd b{font-size:15px;font-weight:900}
+.cdays .cd .md{font-size:10px;color:var(--usu);font-weight:600}
+.cdays .cd .has{font-size:9px;color:var(--aka);font-weight:900}
+.cdays .cd.sat b{color:var(--kyoryoku)}
+.cdays .cd.sun b{color:var(--aka)}
+.cdays .cd.on{background:var(--midori);border-color:var(--midori)}
+.cdays .cd.on b,.cdays .cd.on .md{color:#fff}
+.cdays .cd.on .has{color:#ffd8cf}
+/* いま開いている日。灰色にして押せません */
+.cdays .cd.cur{background:#eceae2;border-color:#ddd8cb;cursor:default}
+.cdays .cd.cur b,.cdays .cd.cur .md{color:#a39d8e}
+.cdbtns{display:flex;gap:8px}
+.cdbtns button{
+  flex:1;min-height:40px;border-radius:10px;border:1px solid var(--midori);background:#fff;
+  color:var(--midori);font-size:14px;font-weight:700;
+}
+.cdnote{margin-top:8px;font-size:13px;color:var(--usu2);line-height:1.5;word-break:break-all;overflow-wrap:anywhere}
+.cdnote b{color:var(--midori)}
+/* 上書きの確認(だれが入っているか) */
+.pastpop .owlist{padding:8px 16px 10px}
+.owrow{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--keisen2);font-size:14px;line-height:1.5}
+.owrow b{flex-shrink:0;width:22px}
+.owrow span{word-break:break-all;overflow-wrap:anywhere}
 /* 緑のチップの上でも、しるし(◎など)が読めるようにします */
 .chip.on .sc{color:#bdf0d2}
 
@@ -1045,6 +1081,12 @@ input{font-family:inherit}
   .sheet .sh{border-radius:14px 14px 0 0}
   .sheet .sf{padding:12px 14px 16px}
 
+  /* 「同じメンバーをほかの日にも入れる」:曜日7つを横1列、右にボタン2つ */
+  .cdrow{flex-direction:row;align-items:stretch}
+  .cdays{flex:1;min-width:0}
+  .cdbtns{flex-direction:column;width:92px;flex-shrink:0}
+  .cdbtns button{min-height:0;font-size:13px}
+
   .wlist{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 }
 @media (max-width:1023px){
@@ -1196,6 +1238,13 @@ input{font-family:inherit}
 
   /* 「選んでいる人」の欄は、縦が狭いぶん低くします(2行ぶん) */
   .grp.chosen .chips{max-height:112px}
+
+  /* 「同じメンバーをほかの日にも入れる」:縦が狭いので、ボタンは曜日の右に縦に並べます */
+  .cdrow{flex-direction:row;align-items:stretch}
+  .cdays{flex:1;min-width:0}
+  .cdays .cd{min-height:46px}
+  .cdbtns{flex-direction:column;width:96px;flex-shrink:0}
+  .cdbtns button{min-height:0;font-size:13px}
 
   /* ---- メンバー一覧は、横に広いので2列に ---- */
   .wlist{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:10px 12px}
