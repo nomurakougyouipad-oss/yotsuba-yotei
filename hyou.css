@@ -1170,12 +1170,26 @@ input{font-family:inherit}
   .grid .job .n{font-size:11px;line-height:1.25}
   .grid .job .no{font-size:9px;line-height:1.2}
   /* マスの高さの下限も詰めます(幅は広いので、指で押せる大きさは残ります)。
-     はみ出した名前が、となりの列に重ならないようにします */
-  .grid .cell{padding:3px 4px;font-size:10.5px;line-height:1.35;min-height:34px;overflow:hidden}
+     はみ出しを隠す指定(overflow:hidden)は付けません。隠すと、入りきらない名前が見えなくなるためです */
+  /* 右の余白は少し広め(文字0.6個ぶん)。行の終わりの名前のうしろの「・」が、マスの中に収まるようにします */
+  .grid .cell{padding:3px .6em 3px 4px;font-size:10.5px;line-height:1.35;min-height:34px}
   .grid .cell.empty{font-size:16px}
 
-  /* 名前は「・」でつないで横に並べます(名前の途中では折り返しません。.nm は折り返さない指定)。
-     「○名」と「+7」(4人目から)は別の行にせず、名前の続きに小さく出します */
+  /* 名前は「・」でつないで横に並べます(hensyu.html / yotei.html の flowNames)。
+     1人ずつ箱(.lw)に入れて箱ごと並べ、マスに入らなければ「・」のところで次の行へ送ります。
+     文字の折り返しの目印(<wbr>)に頼らないので、iPhone の Safari でも、文字の幅が広くても、
+     名前の途中では切れません。
+     1人ぶんだけでマスに入りきらない長い名前(手入力の応援など)のときだけ、名前の途中で折り返します
+     (その箱だけマスの幅まで縮み、中で折り返します。ふつうの名前は縮まないので折り返しません)。
+     「・」は箱の幅に数えず、箱の右の余白(1文字ぶん)の中に描きます。箱は縮まないので、
+     「名前は入るのに、うしろの「・」の分だけ入らない」ときも、名前の途中で折り返しません
+     (そのときは「・」がマスの右の余白にかかります。.cell の右の余白を広めにしてあります) */
+  .grid .lnames{display:flex;flex-wrap:wrap;align-items:center}
+  .grid .lnames .lw{display:flex;align-items:center;flex-shrink:0;min-width:0;max-width:100%}
+  .grid .lnames .lw.s{margin-right:1em}
+  .grid .lnames .lw > .nm{min-width:0;white-space:normal;word-break:break-all;overflow-wrap:anywhere}
+  .grid .lnames .lw > .sep{flex:none;width:1em;margin-right:-1em;text-align:center}
+  /* 「○名」と「+7」(4人目から)は別の行にせず、名前の続きに小さく出します */
   .grid .cell .cnt.in,.grid .yo .cnt.in{margin-left:3px;font-size:9.5px;line-height:1.4}
   .grid .cell .more.in{
     display:inline-block;margin:0 0 0 3px;padding:0 5px;font-size:9.5px;line-height:1.5;

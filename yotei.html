@@ -22,7 +22,9 @@
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-database-compat.js"></script>
 
-<link rel="stylesheet" href="hyou.css">
+<!-- hyou.css・common.js を直したら、?v= の印を3つの画面(hensyu / yotei / shukei)とも同じに上げます。
+     上げないと、iPhone などで古いファイルが残り、新しい画面と古い見た目が組み合わさることがあります(README) -->
+<link rel="stylesheet" href="hyou.css?v=20261203-3">
 
 <style>
 /* =====================================================================
@@ -198,7 +200,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="common.js"></script>
+<script src="common.js?v=20261203-3"></script>
 <script>
 /* =====================================================================
    確認用アプリ。
@@ -760,9 +762,9 @@
       b.textContent = '—';
       return b;
     }
-    b.innerHTML = joinNames(d.rows.map(function (r) { return nameHTML(r, day, YY.REST_KEY); })
-      .concat(d.extras.map(function (x) { return '<span class="nm">' + esc(x) + '</span>'; }))) +
-      cntHTML(d.count);
+    var list = d.rows.map(function (r) { return nameHTML(r, day, YY.REST_KEY); })
+      .concat(d.extras.map(function (x) { return '<span class="nm">' + esc(x) + '</span>'; }));
+    b.innerHTML = isLand() ? flowNames(list, cntHTML(d.count)) : joinNames(list) + cntHTML(d.count);
     return b;
   }
 
@@ -786,11 +788,11 @@
 
     var shown = names.slice(0, YO_LIMIT);
     var more = names.length - shown.length;
-    d.innerHTML = joinNames(shown.map(function (n) {
+    var list = shown.map(function (n) {
       return '<span class="nm' + (YY.isCoop(n) ? ' coop' : '') + '">' + esc(n) + '</span>';
-    })) +
-      (more > 0 ? '<span class="more2">ほか' + more + '名</span>' : '') +
-      cntHTML(names.length);
+    });
+    var tail = (more > 0 ? '<span class="more2">ほか' + more + '名</span>' : '') + cntHTML(names.length);
+    d.innerHTML = isLand() ? flowNames(list, tail) : joinNames(list) + tail;
     d.title = names.join('・');
     return d;
   }
@@ -800,13 +802,13 @@
   var CELL_LIMIT_WEEKEND = 3;
   var CELL_LIMIT_PHONE = 3;
 
-  /** 「○名」。スマホの横向きは別の行にせず、名前の続きに小さく出します(編集アプリと同じ) */
+  /** 「○名」。スマホの横向きは別の行にせず、名前の続きに小さく出します(編集アプリと同じ。flowNames の tail) */
   function cntHTML(n) {
-    return isLand() ? '<wbr><span class="cnt in">' + n + '名</span>' : '<div class="cnt">' + n + '名</div>';
+    return isLand() ? '<span class="cnt in">' + n + '名</span>' : '<div class="cnt">' + n + '名</div>';
   }
   /** 「+ほか○名」「▲ とじる」。スマホの横向きは名前の続きに出します */
   function moreHTML(text) {
-    return isLand() ? '<wbr><span class="more in">' + text + '</span>' : '<div class="more">' + text + '</div>';
+    return isLand() ? '<span class="more in">' + text + '</span>' : '<div class="more">' + text + '</div>';
   }
 
   /**
@@ -834,10 +836,10 @@
     var more = all.length - shown.length;
 
     // スマホの横向きは「+7」と短く(押すと全員出るのは同じ。編集アプリと同じ)
-    b.innerHTML = joinNames(shown) +
-      (more > 0 ? moreHTML(isLand() ? '+' + more : '+ほか' + more + '名') : '') +
+    var tail = (more > 0 ? moreHTML(isLand() ? '+' + more : '+ほか' + more + '名') : '') +
       (open && all.length > lim ? moreHTML('▲ とじる') : '') +
       cntHTML(d.count);
+    b.innerHTML = isLand() ? flowNames(shown, tail) : joinNames(shown) + tail;
 
     // 隠れている人がいるマスだけ、押すと全員出ます
     if (all.length > lim) {
@@ -860,9 +862,20 @@
       '<span class="' + (dup ? 'nm dup' : '') + me + '">' + esc(row.name) + '</span></span>';
   }
 
-  /** 名前をつなぎます(編集アプリと同じ。PC・スマホの横向きは「・」、スマホの縦向きは1人1行) */
+  /** 名前をつなぎます(編集アプリと同じ。PCは「・」、スマホの縦向きは1人1行。横向きは flowNames) */
   function joinNames(list) {
-    return list.join(isPC() || isLand() ? '<span class="sep">・</span><wbr>' : '<br>');
+    return list.join(isPC() ? '<span class="sep">・</span><wbr>' : '<br>');
+  }
+
+  /**
+   * スマホの横向きで、名前を「・」でつないで横に並べます(編集アプリと同じ)。
+   * 1人ずつ箱(.lw)に入れて箱ごと並べ、入らなければ次の行へ送ります(hyou.css の .lnames)。
+   * 1人ぶんだけでマスに入りきらない長い名前のときだけ、名前の途中で折り返します。
+   */
+  function flowNames(list, tail) {
+    return '<div class="lnames">' + list.map(function (h, i) {
+      return i < list.length - 1 ? '<span class="lw s">' + h + '<span class="sep">・</span></span>' : '<span class="lw">' + h + '</span>';
+    }).join('') + (tail || '') + '</div>';
   }
 
   /** カテゴリタブ(編集アプリと同じ4つ) */

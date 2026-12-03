@@ -10,7 +10,9 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 
-<link rel="stylesheet" href="hyou.css">
+<!-- hyou.css・common.js を直したら、?v= の印を3つの画面(hensyu / yotei / shukei)とも同じに上げます。
+     上げないと、iPhone などで古いファイルが残り、新しい画面と古い見た目が組み合わさることがあります(README) -->
+<link rel="stylesheet" href="hyou.css?v=20261203-3">
 </head>
 <body>
 
@@ -67,7 +69,7 @@
 <div class="daypop" id="daypop"></div>
 <div class="toast" id="toast"></div>
 
-<script src="common.js"></script>
+<script src="common.js?v=20261203-3"></script>
 <script>
 (function () {
   'use strict';
@@ -1369,9 +1371,9 @@
       b.classList.add('empty');
       b.textContent = '—';
     } else {
-      b.innerHTML = joinNames(d.rows.map(function (r) { return nameHTML(r, day, YY.REST_KEY); })
-        .concat(d.extras.map(function (x) { return '<span class="nm">' + esc(x) + '</span>'; }))) +
-        cntHTML(d.count);
+      var list = d.rows.map(function (r) { return nameHTML(r, day, YY.REST_KEY); })
+        .concat(d.extras.map(function (x) { return '<span class="nm">' + esc(x) + '</span>'; }));
+      b.innerHTML = isLand() ? flowNames(list, cntHTML(d.count)) : joinNames(list) + cntHTML(d.count);
     }
     b.addEventListener('click', function () { openSheet(YY.REST_KEY, dateKey); });
     return b;
@@ -1406,19 +1408,19 @@
        つなぎ方は表と同じ(スマホは1人1行、PCは「・」区切り)にしています。 */
     var shown = names.slice(0, YO_LIMIT);
     var more = names.length - shown.length;
-    d.innerHTML = joinNames(shown.map(function (n) {
+    var list = shown.map(function (n) {
       return '<span class="nm' + (YY.isCoop(n) ? ' coop' : '') + '">' + esc(n) + '</span>';
-    })) +
-      (more > 0 ? '<span class="more2">ほか' + more + '名</span>' : '') +
-      cntHTML(names.length);
+    });
+    var tail = (more > 0 ? '<span class="more2">ほか' + more + '名</span>' : '') + cntHTML(names.length);
+    d.innerHTML = isLand() ? flowNames(list, tail) : joinNames(list) + tail;
     d.title = names.join('・');
     return d;
   }
 
   /**
-   * 名前をつなぎます。
-   *   PC・スマホの横向き … Excelと同じ「・」区切り(中点は名前より薄い色)
-   *   スマホの縦向き     … 1人1行なので改行のまま
+   * 名前をつなぎます(PC・スマホの縦向き)。スマホの横向きは flowNames で並べます。
+   *   PC     … Excelと同じ「・」区切り(中点は名前より薄い色)
+   *   縦向き … 1人1行なので改行のまま
    */
   function joinNames(list) {
     /* 「・」でつなぐときは、このページが日本語を途中で折らない設定
@@ -1426,7 +1428,21 @@
        横に伸びて、となりの列にはみ出します。
        区切りのうしろに <wbr> を入れて、名前の切れ目でだけ折り返させます
        (名前の途中では折れません)。 */
-    return list.join(isPC() || isLand() ? '<span class="sep">・</span><wbr>' : '<br>');
+    return list.join(isPC() ? '<span class="sep">・</span><wbr>' : '<br>');
+  }
+
+  /**
+   * スマホの横向きで、名前を「・」でつないで横に並べます。
+   * 1人ずつ箱(.lw)に入れて箱ごと並べ、入らなければ次の行へ送ります(hyou.css の .lnames)。
+   * iPhone の Safari は「・」のうしろの <wbr> で折り返さないことがあり、2人目が右端で切れていたため、
+   * 文字の折り返しの目印に頼らない並べ方にしています(文字の幅が広くても、名前の途中では切れません)。
+   * 1人ぶんだけでマスに入りきらない長い名前(手入力の応援など)のときだけ、名前の途中で折り返します。
+   *   tail … 名前の続きに出すもの(「+7」「○名」)
+   */
+  function flowNames(list, tail) {
+    return '<div class="lnames">' + list.map(function (h, i) {
+      return i < list.length - 1 ? '<span class="lw s">' + h + '<span class="sep">・</span></span>' : '<span class="lw">' + h + '</span>';
+    }).join('') + (tail || '') + '</div>';
   }
 
   /* セルに出す人数の上限。PCは土日の列を平日の0.7倍にしているので、
@@ -1437,9 +1453,9 @@
   var CELL_LIMIT_WEEKEND = 3;
   var CELL_LIMIT_PHONE = 3;
 
-  /** 「○名」。スマホの横向きは別の行にせず、名前の続きに小さく出します */
+  /** 「○名」。スマホの横向きは別の行にせず、名前の続きに小さく出します(flowNames の tail) */
   function cntHTML(n) {
-    return isLand() ? '<wbr><span class="cnt in">' + n + '名</span>' : '<div class="cnt">' + n + '名</div>';
+    return isLand() ? '<span class="cnt in">' + n + '名</span>' : '<div class="cnt">' + n + '名</div>';
   }
 
   function cellInner(d, day, jobKey, dateKey) {
@@ -1449,11 +1465,10 @@
       : (dateKey && YY.isWeekend(dateKey)) ? CELL_LIMIT_WEEKEND : CELL_LIMIT;
     var shown = all.slice(0, lim);
     var more = all.length - shown.length;
-    return joinNames(shown) +
-      // スマホの横向きは「+7」と短く(押すと選択シートで全員見えるのは同じ)
-      (more > 0 ? (isLand() ? '<wbr><span class="more in" title="ほか' + more + '名">+' + more + '</span>'
-        : '<div class="more">+ほか' + more + '名</div>') : '') +
-      cntHTML(d.count);
+    // スマホの横向きは「+7」と短く(押すと選択シートで全員見えるのは同じ)
+    var tail = (more > 0 ? (isLand() ? '<span class="more in" title="ほか' + more + '名">+' + more + '</span>'
+      : '<div class="more">+ほか' + more + '名</div>') : '') + cntHTML(d.count);
+    return isLand() ? flowNames(shown, tail) : joinNames(shown) + tail;
   }
 
   /** 1人ぶんの表示。しるしは名前の直前に、色付きで出します */
