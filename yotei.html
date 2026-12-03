@@ -245,6 +245,8 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var isPC = function () { return window.matchMedia('(min-width:1024px)').matches; };
+  // スマホの横向き(幅1023px以下・横長)。hyou.css の横向きの指定と同じ条件です
+  var isLand = function () { return window.matchMedia('(max-width:1023px) and (orientation:landscape)').matches; };
   var esc = function (s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
@@ -296,6 +298,12 @@
       clearBadge();
     });
     window.addEventListener('pageshow', function (e) { if (e.persisted) { refreshNotice(); clearBadge(); } });
+    // スマホの縦・横やPCとの切り替わりで、予定表の名前のつなぎ方が変わるので描き直します(位置は保ちます)
+    ['(min-width:1024px)', '(max-width:1023px) and (orientation:landscape)'].forEach(function (q) {
+      var mq = window.matchMedia(q);
+      if (mq.addEventListener) mq.addEventListener('change', function () { render(); });
+      else if (mq.addListener) mq.addListener(function () { render(); });
+    });
     window.addEventListener('focus', function () { refreshNotice(); clearBadge(); });
     refreshNotice();
     clearBadge();
@@ -754,7 +762,7 @@
     }
     b.innerHTML = joinNames(d.rows.map(function (r) { return nameHTML(r, day, YY.REST_KEY); })
       .concat(d.extras.map(function (x) { return '<span class="nm">' + esc(x) + '</span>'; }))) +
-      '<div class="cnt">' + d.count + '名</div>';
+      cntHTML(d.count);
     return b;
   }
 
@@ -782,14 +790,24 @@
       return '<span class="nm' + (YY.isCoop(n) ? ' coop' : '') + '">' + esc(n) + '</span>';
     })) +
       (more > 0 ? '<span class="more2">ほか' + more + '名</span>' : '') +
-      '<div class="cnt">' + names.length + '名</div>';
+      cntHTML(names.length);
     d.title = names.join('・');
     return d;
   }
 
-  /* セルに出す人数の上限(編集アプリと同じ) */
+  /* セルに出す人数の上限(編集アプリと同じ。スマホは縦・横とも3名まで) */
   var CELL_LIMIT = 5;
   var CELL_LIMIT_WEEKEND = 3;
+  var CELL_LIMIT_PHONE = 3;
+
+  /** 「○名」。スマホの横向きは別の行にせず、名前の続きに小さく出します(編集アプリと同じ) */
+  function cntHTML(n) {
+    return isLand() ? '<wbr><span class="cnt in">' + n + '名</span>' : '<div class="cnt">' + n + '名</div>';
+  }
+  /** 「+ほか○名」「▲ とじる」。スマホの横向きは名前の続きに出します */
+  function moreHTML(text) {
+    return isLand() ? '<wbr><span class="more in">' + text + '</span>' : '<div class="more">' + text + '</div>';
+  }
 
   /**
    * 予定のマス。押しても選択シートは開きません。
@@ -810,15 +828,15 @@
 
     var all = d.rows.map(function (r) { return nameHTML(r, day, jobKey); })
       .concat(d.extras.map(function (x) { return '<span class="nm">' + esc(x) + '</span>'; }));
-    var lim = (isPC() && YY.isWeekend(dateKey)) ? CELL_LIMIT_WEEKEND : CELL_LIMIT;
+    var lim = !isPC() ? CELL_LIMIT_PHONE : YY.isWeekend(dateKey) ? CELL_LIMIT_WEEKEND : CELL_LIMIT;
     var open = !!S.openCells[key];
     var shown = open ? all : all.slice(0, lim);
     var more = all.length - shown.length;
 
     b.innerHTML = joinNames(shown) +
-      (more > 0 ? '<div class="more">+ほか' + more + '名</div>' : '') +
-      (open && all.length > lim ? '<div class="more">▲ とじる</div>' : '') +
-      '<div class="cnt">' + d.count + '名</div>';
+      (more > 0 ? moreHTML('+ほか' + more + '名') : '') +
+      (open && all.length > lim ? moreHTML('▲ とじる') : '') +
+      cntHTML(d.count);
 
     // 隠れている人がいるマスだけ、押すと全員出ます
     if (all.length > lim) {
@@ -841,9 +859,9 @@
       '<span class="' + (dup ? 'nm dup' : '') + me + '">' + esc(row.name) + '</span></span>';
   }
 
-  /** 名前をつなぎます(編集アプリと同じ) */
+  /** 名前をつなぎます(編集アプリと同じ。PC・スマホの横向きは「・」、スマホの縦向きは1人1行) */
   function joinNames(list) {
-    return list.join(isPC() ? '<span class="sep">・</span><wbr>' : '<br>');
+    return list.join(isPC() || isLand() ? '<span class="sep">・</span><wbr>' : '<br>');
   }
 
   /** カテゴリタブ(編集アプリと同じ4つ) */

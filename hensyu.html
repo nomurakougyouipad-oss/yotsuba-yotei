@@ -110,6 +110,8 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var isPC = function () { return window.matchMedia('(min-width:1024px)').matches; };
+  // スマホの横向き(幅1023px以下・横長)。hyou.css の横向きの指定と同じ条件です
+  var isLand = function () { return window.matchMedia('(max-width:1023px) and (orientation:landscape)').matches; };
 
   /** iPhoneのノッチで隠れる左右の幅(px)。縦向きやノッチのない端末では 0 です。
       目に見えない箱に余白として描かせ、その幅を読み取っています。 */
@@ -1359,7 +1361,7 @@
     } else {
       b.innerHTML = joinNames(d.rows.map(function (r) { return nameHTML(r, day, YY.REST_KEY); })
         .concat(d.extras.map(function (x) { return '<span class="nm">' + esc(x) + '</span>'; }))) +
-        '<div class="cnt">' + d.count + '名</div>';
+        cntHTML(d.count);
     }
     b.addEventListener('click', function () { openSheet(YY.REST_KEY, dateKey); });
     return b;
@@ -1398,41 +1400,49 @@
       return '<span class="nm' + (YY.isCoop(n) ? ' coop' : '') + '">' + esc(n) + '</span>';
     })) +
       (more > 0 ? '<span class="more2">ほか' + more + '名</span>' : '') +
-      '<div class="cnt">' + names.length + '名</div>';
+      cntHTML(names.length);
     d.title = names.join('・');
     return d;
   }
 
   /**
    * 名前をつなぎます。
-   *   PC   … Excelと同じ「・」区切り(中点は名前より薄い色)
-   *   スマホ … 1人1行なので改行のまま
+   *   PC・スマホの横向き … Excelと同じ「・」区切り(中点は名前より薄い色)
+   *   スマホの縦向き     … 1人1行なので改行のまま
    */
   function joinNames(list) {
-    /* PCは「・」でつなぎます。このページは日本語を途中で折らない設定
+    /* 「・」でつなぐときは、このページが日本語を途中で折らない設定
        (word-break:keep-all)なので、そのままだと名前がつながったまま
        横に伸びて、となりの列にはみ出します。
        区切りのうしろに <wbr> を入れて、名前の切れ目でだけ折り返させます
        (名前の途中では折れません)。 */
-    return list.join(isPC() ? '<span class="sep">・</span><wbr>' : '<br>');
+    return list.join(isPC() || isLand() ? '<span class="sep">・</span><wbr>' : '<br>');
   }
 
   /* セルに出す人数の上限。PCは土日の列を平日の0.7倍にしているので、
      土日だけ少なめにします(名前がはみ出したり隠れたりするため)。
-     スマホは7日とも同じ幅なので、平日と同じ5名のままです。 */
+     スマホ(縦・横とも)は、1画面に見える工事を増やすため、7日とも3名までにします。
+     4人目からは「+ほか○名」(押すと選択シートで全員見えます) */
   var CELL_LIMIT = 5;
   var CELL_LIMIT_WEEKEND = 3;
+  var CELL_LIMIT_PHONE = 3;
+
+  /** 「○名」。スマホの横向きは別の行にせず、名前の続きに小さく出します */
+  function cntHTML(n) {
+    return isLand() ? '<wbr><span class="cnt in">' + n + '名</span>' : '<div class="cnt">' + n + '名</div>';
+  }
 
   function cellInner(d, day, jobKey, dateKey) {
     var all = d.rows.map(function (r) { return nameHTML(r, day, jobKey); })
       .concat(d.extras.map(function (x) { return '<span class="nm">' + esc(x) + '</span>'; }));
-    var lim = (isPC() && dateKey && YY.isWeekend(dateKey))
-      ? CELL_LIMIT_WEEKEND : CELL_LIMIT;
+    var lim = !isPC() ? CELL_LIMIT_PHONE
+      : (dateKey && YY.isWeekend(dateKey)) ? CELL_LIMIT_WEEKEND : CELL_LIMIT;
     var shown = all.slice(0, lim);
     var more = all.length - shown.length;
     return joinNames(shown) +
-      (more > 0 ? '<div class="more">+ほか' + more + '名</div>' : '') +
-      '<div class="cnt">' + d.count + '名</div>';
+      (more > 0 ? (isLand() ? '<wbr><span class="more in">+ほか' + more + '名</span>'
+        : '<div class="more">+ほか' + more + '名</div>') : '') +
+      cntHTML(d.count);
   }
 
   /** 1人ぶんの表示。しるしは名前の直前に、色付きで出します */
