@@ -1450,7 +1450,8 @@
     var shown = all.slice(0, lim);
     var more = all.length - shown.length;
     return joinNames(shown) +
-      (more > 0 ? (isLand() ? '<wbr><span class="more in">+ほか' + more + '名</span>'
+      // スマホの横向きは「+7」と短く(押すと選択シートで全員見えるのは同じ)
+      (more > 0 ? (isLand() ? '<wbr><span class="more in" title="ほか' + more + '名">+' + more + '</span>'
         : '<div class="more">+ほか' + more + '名</div>') : '') +
       cntHTML(d.count);
   }

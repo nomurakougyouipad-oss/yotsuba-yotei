@@ -833,8 +833,9 @@
     var shown = open ? all : all.slice(0, lim);
     var more = all.length - shown.length;
 
+    // スマホの横向きは「+7」と短く(押すと全員出るのは同じ。編集アプリと同じ)
     b.innerHTML = joinNames(shown) +
-      (more > 0 ? moreHTML('+ほか' + more + '名') : '') +
+      (more > 0 ? moreHTML(isLand() ? '+' + more : '+ほか' + more + '名') : '') +
       (open && all.length > lim ? moreHTML('▲ とじる') : '') +
       cntHTML(d.count);
 

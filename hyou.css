@@ -1157,37 +1157,56 @@ input{font-family:inherit}
   .filterbar .fmsg{font-size:11px}
 
   /* ---- 表 ----
-     日付の列を「最低84px・余った幅は山分け」にします。
-     画面が広ければ7日ぶんが一度に見え、狭ければ今までどおり横スクロールします。
-     工事名の列と曜日の行の固定は、縦向きと同じしくみのまま効きます      */
-  .grid{grid-template-columns:104px repeat(7,minmax(84px,1fr))}
-  .grid .job{padding:5px 8px}
-  .grid .cell{padding:4px 5px}
+     日付の列(月〜日)は7つとも同じ幅にします。中身(名前の長さ)で幅が変わらないよう、
+     列の最小を0にして、画面の幅を7つで山分けします(土日の列が細くなって名前が折り返さないように)。
+     7日ぶんがいつも一度に見えます。工事名の列と曜日の行の固定は、縦向きと同じしくみのまま効きます */
+  .grid{grid-template-columns:92px repeat(7,minmax(0,1fr));min-width:0;font-size:10.5px}
+  .grid .corner{padding:3px 6px;font-size:10px}
+  .grid .hd{padding:2px}
+  .grid .hd b{font-size:12px}
+  .grid .hd span{font-size:10px}
+  /* 文字と余白をもう少し小さく。工事名 11px・マスの名前 10.5px・人数 9.5px */
+  .grid .job{padding:3px 6px}
+  .grid .job .n{font-size:11px;line-height:1.25}
+  .grid .job .no{font-size:9px;line-height:1.2}
+  /* マスの高さの下限も詰めます(幅は広いので、指で押せる大きさは残ります)。
+     はみ出した名前が、となりの列に重ならないようにします */
+  .grid .cell{padding:3px 4px;font-size:10.5px;line-height:1.35;min-height:34px;overflow:hidden}
+  .grid .cell.empty{font-size:16px}
 
   /* 名前は「・」でつないで横に並べます(名前の途中では折り返しません。.nm は折り返さない指定)。
-     「○名」と「+ほか○名」は別の行にせず、名前の続きに小さく出します */
-  .grid .cell .cnt.in,.grid .yo .cnt.in{margin-left:4px;font-size:10px;line-height:1.4}
+     「○名」と「+7」(4人目から)は別の行にせず、名前の続きに小さく出します */
+  .grid .cell .cnt.in,.grid .yo .cnt.in{margin-left:3px;font-size:9.5px;line-height:1.4}
   .grid .cell .more.in{
-    display:inline-block;margin:0 0 0 4px;padding:0 6px;font-size:11px;line-height:1.55;
+    display:inline-block;margin:0 0 0 3px;padding:0 5px;font-size:9.5px;line-height:1.5;
     border-radius:8px;vertical-align:1px;
   }
 
   /* 休み行・余行は、たたんでいるとき細くします(人数だけなので、高さはいりません) */
-  .grid .resthd,.grid .yohd{padding:3px 8px}
-  .grid .resthd .tg,.grid .yohd .tg{min-height:24px;line-height:22px;padding:0 8px;font-size:12px}
+  .grid .resthd,.grid .yohd{padding:2px 6px;font-size:11px}
+  .grid .resthd .tg,.grid .yohd .tg{min-height:22px;line-height:20px;padding:0 7px;font-size:11px}
   .grid .cell.rest.closed{min-height:0}
-  .grid .cell.rest.closed,.grid .yo.closed{padding:3px 4px}
-  .grid .cell.rest.closed .big,.grid .yo.closed .big{font-size:14px;line-height:1.3}
-  .grid .cell.rest.closed .none,.grid .yo.closed .none{font-size:12px;line-height:1.3}
+  .grid .cell.rest.closed,.grid .yo.closed{padding:2px 4px}
+  .grid .cell.rest.closed .big,.grid .yo.closed .big{font-size:12px;line-height:1.3}
+  .grid .cell.rest.closed .none,.grid .yo.closed .none{font-size:11px;line-height:1.3}
 
-  /* ---- 下タブ:絵文字と文字を横に並べて薄くします ---- */
-  .tabs{padding:2px 4px calc(4px + env(safe-area-inset-bottom))}
+  /* ---- たたんだとき:上の緑の帯(アプリ名)は出さず、週の行に「📅 10/5〜10/11 2026年」とまとめます ----
+     ひらいたときは今までどおり帯を出します。週の行も薄くします(ボタンは押せる大きさを残します) */
+  #app.fold .head{display:none}
+  #app.fold .foldbar .wk3::before{content:"📅 "}
+  .foldbar{padding:2px 10px;gap:6px}
+  .foldbar .mv2{min-width:40px;min-height:32px;font-size:15px}
+  .foldbar .fb{min-height:32px;padding:0 12px;font-size:13px}
+  .foldbar .wk3{font-size:14px}
+
+  /* ---- 下タブ:絵文字と文字を横に並べて薄くします(押せる高さ32pxは残します) ---- */
+  .tabs{padding:0 4px calc(2px + env(safe-area-inset-bottom))}
   .tabs button{
-    min-height:38px;padding:2px 0;
+    min-height:32px;padding:0;
     display:flex;align-items:center;justify-content:center;gap:6px;
   }
-  .tabs button .i{font-size:16px}
-  .tabs button .l{font-size:12px}
+  .tabs button .i{font-size:14px}
+  .tabs button .l{font-size:11px}
 
   /* ---- 名前を選ぶシート:縦が狭いので上下を詰めます ---- */
   .sheet{max-height:96vh;max-height:96dvh}
@@ -1259,6 +1278,8 @@ input{font-family:inherit}
      同じ強さで指定し直します(そうしないとノッチの下にもぐります) */
   .obi.last{padding-left:calc(12px + var(--sal));padding-right:calc(12px + var(--sar))}
   .weeknav{padding-left:calc(10px + var(--sal));padding-right:calc(10px + var(--sar))}
+  /* 週の行(たたむバー)。たたんだときは緑の帯を出さず、これが一番上になります */
+  .foldbar{padding-left:calc(10px + var(--sal));padding-right:calc(10px + var(--sar))}
   .tabs{padding-left:calc(4px + var(--sal));padding-right:calc(4px + var(--sar))}
 
   /* 予定を組むタブ(カテゴリは左はし、絞り込みは右はしに置いてあります) */
